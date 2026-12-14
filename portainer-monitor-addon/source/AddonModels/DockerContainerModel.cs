@@ -1,6 +1,7 @@
 ﻿namespace HomeAssistant.Addon.PortainerMonitor.AddonModels;
 
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,7 +16,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
     #region Private Static Fields
 
     /// <summary>
-    /// The change state command timeout in milliseconds to start/stop/restart or pause the container
+    /// The timeout for waiting for a container state change after a command.
     /// </summary>
     // ReSharper disable once StaticMemberInGenericType
     private static readonly TimeSpan ChangeStateCommandTimeout = TimeSpan.FromSeconds(30);
@@ -40,7 +41,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
     private ContainerStats? _oldContainerStats;
     private ContainerStats? _latestContainerStats;
     private DockerContainer? _previousInfo;
-    private DockerContainer _latestInfo;
+    private volatile DockerContainer _latestInfo;
 
     #endregion
 
@@ -233,7 +234,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} sending stop command...", Endpoint.EndpointFullName, Name);
                 var result = await EndpointApi.StopContainerAsync(ID).ConfigureAwait(false);
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} send stop command {Successfully}", Endpoint.EndpointFullName, Name, result ? "successfully!" : "failed!");
-                SpinWait.SpinUntil(() => !result || ContainerState is ContainerState.Exited, ChangeStateCommandTimeout);
+                await WaitForContainerStateAsync(result, ContainerState.Exited).ConfigureAwait(false);
                 return;
             }
 
@@ -242,7 +243,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} sending start command...", Endpoint.EndpointFullName, Name);
                 var result = await EndpointApi.StartContainerAsync(ID).ConfigureAwait(false);
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} send start command {Successfully}", Endpoint.EndpointFullName, Name, result ? "successfully!" : "failed!");
-                SpinWait.SpinUntil(() => !result || ContainerState is ContainerState.Running, ChangeStateCommandTimeout);
+                await WaitForContainerStateAsync(result, ContainerState.Running).ConfigureAwait(false);
                 return;
             }
 
@@ -251,7 +252,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} sending unpause command...", Endpoint.EndpointFullName, Name);
                 var result = await EndpointApi.UnpauseContainerAsync(ID).ConfigureAwait(false);
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} send unpause command {Successfully}", Endpoint.EndpointFullName, Name, result ? "successfully!" : "failed!");
-                SpinWait.SpinUntil(() => !result || ContainerState is ContainerState.Running, ChangeStateCommandTimeout);
+                await WaitForContainerStateAsync(result, ContainerState.Running).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { /* ignore */ }
@@ -279,7 +280,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} sending restart command...", Endpoint.EndpointFullName, Name);
                 var result = await EndpointApi.RestartContainerAsync(ID).ConfigureAwait(false);
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} send restart command {Successfully}", Endpoint.EndpointFullName, Name, result ? "successfully!" : "failed!");
-                SpinWait.SpinUntil(() => !result || ContainerState is ContainerState.Running, ChangeStateCommandTimeout);
+                await WaitForContainerStateAsync(result, ContainerState.Running).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { /* ignore */ }
@@ -307,7 +308,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} sending pause command...", Endpoint.EndpointFullName, Name);
                 var result = await EndpointApi.PauseContainerAsync(ID).ConfigureAwait(false);
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} send pause command {Successfully}", Endpoint.EndpointFullName, Name, result ? "successfully!" : "failed!");
-                SpinWait.SpinUntil(() => !result || ContainerState is ContainerState.Paused, ChangeStateCommandTimeout);
+                await WaitForContainerStateAsync(result, ContainerState.Paused).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { /* ignore */ }
@@ -452,6 +453,24 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                                            (uint)((bytesReceived - oldBytesReceived) / timeDiff.TotalSeconds / 1024) : _sensorNetworkDownload.Value;
         _sensorNetworkUpload.Value = bytesSend >= oldBytesSend ?
                                          (uint)((bytesSend - oldBytesSend) / timeDiff.TotalSeconds / 1024) : _sensorNetworkUpload.Value;
+    }
+
+    /// <summary>
+    /// Waits asynchronously until the container reaches the expected state or the change state command timeout expires.
+    /// </summary>
+    /// <param name="commandSuccessful">Whether the command was successful.</param>
+    /// <param name="expectedState">The expected container state.</param>
+    /// <returns>A task representing the asynchronous wait operation.</returns>
+    private async Task WaitForContainerStateAsync(bool commandSuccessful, ContainerState expectedState)
+    {
+        if (!commandSuccessful)
+            return;
+
+        var sw = Stopwatch.StartNew();
+        while (ContainerState != expectedState && sw.Elapsed < ChangeStateCommandTimeout)
+        {
+            await Task.Delay(100, _disposeToken).ConfigureAwait(false);
+        }
     }
 
     #endregion
