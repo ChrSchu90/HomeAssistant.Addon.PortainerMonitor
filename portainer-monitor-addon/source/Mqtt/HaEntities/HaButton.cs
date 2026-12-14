@@ -2,8 +2,10 @@
 
 using System;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using MQTTnet.Internal;
+using Serilog;
 
 /// <summary>
 /// Home Assistant toggle switch entity
@@ -56,6 +58,12 @@ internal class HaButton : HaEntityBase
 
     #region Properties
 
+    /// <summary>
+    /// The payload that represents a button press.
+    /// </summary>
+    [JsonPropertyName("payload_press"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string PayloadPress { get; set; } = HaStates.STATE_PRESS;
+
     #endregion
 
     #region Public Methods
@@ -69,9 +77,23 @@ internal class HaButton : HaEntityBase
     /// <inheritdoc />
     protected override async Task OnCommandMessageReceivedAsync(MqttMessageEventArgs e)
     {
-        if(e.MessageContent == null) return;
+        if (IsDisposed || string.IsNullOrWhiteSpace(e.MessageContent))
+            return;
+
+        if (e.Message.Retain)
+        {
+            Log.Warning("{HaButtonName}: Retained command ignored on topic {CommandTopic}", nameof(HaButton), CommandTopic);
+            return;
+        }
+
+        if (!string.Equals(e.MessageContent, PayloadPress, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Logger.Error("{HaButtonName}: Invalid command received on topic {CommandTopic}: {MessageContent}", nameof(HaButton), CommandTopic, e.MessageContent);
+            return;
+        }
+
         await base.OnCommandMessageReceivedAsync(e).ConfigureAwait(false);
-        await OnSwitchCommandReceived(this, e.MessageContent).ConfigureAwait(false);
+        await OnButtonCommandReceived(this, e.MessageContent).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -79,7 +101,7 @@ internal class HaButton : HaEntityBase
     /// </summary>
     /// <param name="sender">The sender.</param>
     /// <param name="message">The message.</param>
-    protected virtual Task OnSwitchCommandReceived(HaButton sender, string message)
+    protected virtual Task OnButtonCommandReceived(HaButton sender, string message)
     {
         return _buttonCommandReceived.HasHandlers ?
                    _buttonCommandReceived.InvokeAsync(new ButtonCommandReceivedEventArgs(sender, message)) :

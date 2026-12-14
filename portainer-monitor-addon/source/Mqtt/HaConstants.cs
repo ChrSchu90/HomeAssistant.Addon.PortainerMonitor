@@ -10,6 +10,7 @@ public static class HaStates
 {
     public const string STATE_ON = "on";
     public const string STATE_OFF = "off";
+    public const string STATE_PRESS = "PRESS";
     public const string STATE_HOME = "home";
     public const string STATE_NOT_HOME = "not_home";
     public const string STATE_UNKNOWN = "unknown";
