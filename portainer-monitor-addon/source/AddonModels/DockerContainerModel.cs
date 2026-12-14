@@ -237,7 +237,7 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
                 return;
             }
 
-            if (e.CommandValue && ContainerState is ContainerState.Exited)
+            if (e.CommandValue && ContainerState is ContainerState.Exited or ContainerState.Created)
             {
                 Log.Information("Container: {EndpointEndpointFullName}.{Name} sending start command...", Endpoint.EndpointFullName, Name);
                 var result = await EndpointApi.StartContainerAsync(ID).ConfigureAwait(false);
