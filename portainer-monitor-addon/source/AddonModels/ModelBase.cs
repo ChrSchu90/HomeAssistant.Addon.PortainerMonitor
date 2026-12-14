@@ -266,13 +266,19 @@ internal abstract class ModelBase : IDisposable
     /// Sends an availability update to the <see cref="Availability"/>.
     /// </summary>
     /// <param name="isAvailable">The new availability state.</param>
-    protected virtual Task SendAvailabilityUpdateAsync(bool isAvailable)
+    protected virtual async Task SendAvailabilityUpdateAsync(bool isAvailable)
     {
-        if (Availability == null || isAvailable == _isAvailable) return Task.CompletedTask;
+        if (Availability == null || isAvailable == _isAvailable)
+            return;
+
         _isAvailable = isAvailable;
-        var availability = _isAvailable.Value ? HaAvailability.IsAvailable : HaAvailability.IsUnavailable;
+        var availability = isAvailable ? HaAvailability.IsAvailable : HaAvailability.IsUnavailable;
         Log.Information("Availability of {AvailabilityTopic} changed to {Availability}", Availability.Topic, availability);
-        return MqttClient.PublishAsync(Availability.Topic, availability, retain: true);
+
+        if (!await MqttClient.PublishAsync(Availability.Topic, availability, retain: true).ConfigureAwait(false))
+        {
+            _isAvailable = null;
+        }
     }
 
     /// <summary>
