@@ -122,6 +122,34 @@ public sealed class AddonConfigTests
         cfg.Secret = oldToken;
     }
 
+    /// <summary>
+    /// Verifies that duplicate Portainer IDs are rejected.
+    /// </summary>
+    [TestMethod]
+    public void DuplicatePortainerIdValidation()
+    {
+        var cfg = AddonConfig.FromText(GetTestJson());
+        cfg.Validate();
+
+        cfg.PortainerConfigs[1].Id = cfg.PortainerConfigs[0].Id;
+
+        Assert.ThrowsExactly<ConfigException>(cfg.Validate, "Duplicate Portainer ID accepted");
+    }
+
+    /// <summary>
+    /// Verifies that duplicate agent IDs are rejected.
+    /// </summary>
+    [TestMethod]
+    public void DuplicateAgentIdValidation()
+    {
+        var cfg = AddonConfig.FromText(GetTestJson());
+        cfg.Validate();
+
+        cfg.AgentConfigs[1].Id = cfg.AgentConfigs[0].Id;
+
+        Assert.ThrowsExactly<ConfigException>(cfg.Validate, "Duplicate agent ID accepted");
+    }
+
     private static string GetTestYaml()
     {
         return """
