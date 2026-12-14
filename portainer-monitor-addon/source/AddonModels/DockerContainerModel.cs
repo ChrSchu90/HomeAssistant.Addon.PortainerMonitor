@@ -428,22 +428,26 @@ internal class DockerContainerModel<T> : ModelBase<EndpointBase<T>> where T : Mo
     {
         if (_sensorMemoryConsumption == null || _sensorMemoryUsage == null) return;
         _sensorMemoryConsumption.Value = containerStats.MemoryStats.UsedMemoryBytes / (1024.0f * 1024.0f);
-        _sensorMemoryUsage.Value = containerStats.MemoryStats.MaxMemoryBytes >= containerStats.MemoryStats.UsedMemoryBytes && containerStats.MemoryStats.UsedMemoryBytes > 0 ?
-                                        (float)(containerStats.MemoryStats.UsedMemoryBytes / (double)containerStats.MemoryStats.MaxMemoryBytes * 100.0) : _sensorMemoryUsage.Value;
+        _sensorMemoryUsage.Value = containerStats.MemoryStats.MaxMemoryBytes >= containerStats.MemoryStats.UsedMemoryBytes && containerStats.MemoryStats.MaxMemoryBytes > 0 ?
+                                       (float)(containerStats.MemoryStats.UsedMemoryBytes / (double)containerStats.MemoryStats.MaxMemoryBytes * 100.0) : _sensorMemoryUsage.Value;
     }
 
     private void UpdateCpuUsage(ContainerStats currentStats, ContainerStats oldStats)
     {
         if (_sensorCpuUsage == null) return;
+
+        if (currentStats.CurrentCpuStats.SystemUsage <= oldStats.CurrentCpuStats.SystemUsage ||
+            currentStats.CurrentCpuStats.CpuUsage.Total < oldStats.CurrentCpuStats.CpuUsage.Total)
+            return;
+
         var diffSystemUsage = currentStats.CurrentCpuStats.SystemUsage - oldStats.CurrentCpuStats.SystemUsage;
         var diffContainerUsage = currentStats.CurrentCpuStats.CpuUsage.Total - oldStats.CurrentCpuStats.CpuUsage.Total;
-        _sensorCpuUsage.Value = diffSystemUsage > 0 && diffContainerUsage > 0 ?
-                                    Math.Max(Math.Min((float)(diffContainerUsage / (double)diffSystemUsage * 100.0), 100.00f), 0.00f) : _sensorCpuUsage.Value;
+        _sensorCpuUsage.Value = Math.Clamp((float)(diffContainerUsage / (double)diffSystemUsage * 100.0), 0.0f, 100.0f);
     }
 
     private void UpdateNetworkUsage(ContainerStats currentStats, ContainerStats oldStats, TimeSpan timeDiff)
     {
-        if (_sensorNetworkDownload == null || _sensorNetworkUpload == null || timeDiff < TimeSpan.Zero) return;
+        if (_sensorNetworkDownload == null || _sensorNetworkUpload == null || timeDiff <= TimeSpan.Zero) return;
         var bytesReceived = currentStats.NetworkStats.Select(s => s.Value).Sum(v => (double)v.RxBytes);
         var oldBytesReceived = oldStats.NetworkStats.Select(s => s.Value).Sum(v => (double)v.RxBytes);
         var bytesSend = currentStats.NetworkStats.Select(s => s.Value).Sum(v => (double)v.TxBytes);
