@@ -112,10 +112,15 @@ internal class PortainerHostModel : ModelBase
         get => Device.Version;
         private set
         {
-            if (Device.Version?.Equals(value) == true) return;
-            Device.Version = value;
             if (value != null)
+            {
                 _sensorVersion.Value = value.ToString(3);
+            }
+
+            if (Device.Version?.Equals(value) == true)
+                return;
+
+            Device.Version = value;
             _deviceOutdated = true;
         }
     }
