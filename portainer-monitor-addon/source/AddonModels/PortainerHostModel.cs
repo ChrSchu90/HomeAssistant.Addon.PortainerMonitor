@@ -218,7 +218,7 @@ internal class PortainerHostModel : ModelBase
 
     private async Task<bool> UpdateEndpointsAsync(IReadOnlyCollection<PortainerEndpoint> endpoints, bool force)
     {
-        var removedEndpoints = _endpoints.Where(p => endpoints.All(a => a.Id != p.Value.ID && a.Name != p.Value.Name)).Select(p => p.Key);
+        var removedEndpoints = _endpoints.Where(p => !endpoints.Any(a => a.Id == p.Value.ID && a.Name == p.Value.Name)).Select(p => p.Key);
         foreach (var epKey in removedEndpoints)
         {
             if (!_endpoints.TryRemove(epKey, out var epModel)) continue;
