@@ -16,18 +16,18 @@ public class Availability
     /// <summary>
     /// The payload that represents the available state default: online
     /// </summary>
-    [JsonPropertyName("payload_available "), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("payload_available"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PayloadAvailable { get; set; } = HaAvailability.IsAvailable;
 
     /// <summary>
     /// The payload that represents the unavailable state default: offline
     /// </summary>
-    [JsonPropertyName("payload_not_available "), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("payload_not_available"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PayloadUnavailable { get; set; } = HaAvailability.IsUnavailable;
 
     /// <summary>
     /// Defines a template to extract device’s availability from the topic. To determine the device's availability result of this template will be compared to payload_available and payload_not_available.
     /// </summary>
-    [JsonPropertyName("value_template "), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("value_template"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ValueTemplate { get; set; }
 }

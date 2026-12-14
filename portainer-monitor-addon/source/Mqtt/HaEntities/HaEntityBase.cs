@@ -96,7 +96,7 @@ internal abstract class HaEntityBase : IDisposable
     /// Defines a template to extract device’s availability from the availability_topic.
     /// To determine the devices availability result of this template will be compared to payload_available and payload_not_available.
     /// </summary>
-    [JsonPropertyName("availability_template "), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("availability_template"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AvailabilityTemplate { get; set; }
     
     /// <summary>
@@ -143,7 +143,7 @@ internal abstract class HaEntityBase : IDisposable
     /// If set to any, payload_available must be received on at least one configured availability topic before the entity is marked as online. If set to latest,
     /// the last payload_available or payload_not_available received on any configured availability topic controls the availability.
     /// </summary>
-    [JsonPropertyName("availability_mode "), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("availability_mode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AvailabilityMode { get; set; }
 
     /// <summary>
