@@ -249,7 +249,7 @@ internal class MqttClient : IMqttClient, IDisposable
 
     private Task MqttClient_ConnectingFailedAsync(ConnectingFailedEventArgs e)
     {
-        _connectCompletionSrc?.SetResult();
+        _connectCompletionSrc?.TrySetResult();
         if (!_ct.IsCancellationRequested)
             Log.Error(e.Exception, "MQTT: failed to connect!");
 
@@ -258,12 +258,13 @@ internal class MqttClient : IMqttClient, IDisposable
 
     private Task MqttClient_ConnectedAsync(MqttClientConnectedEventArgs e)
     {
-        _connectCompletionSrc?.SetResult();
+        _connectCompletionSrc?.TrySetResult();
         return Task.CompletedTask;
     }
 
     private Task MqttClient_DisconnectedAsync(MqttClientDisconnectedEventArgs arg)
     {
+        _homeAssistantAvailable = null;
         return Task.CompletedTask;
     }
 
@@ -298,11 +299,18 @@ internal class MqttClient : IMqttClient, IDisposable
 
     private Task HomeAssistantAvailability_Changed(MqttMessageEventArgs e)
     {
-        Log.Information("MQTT: Home Assistant availability changed to {EMessageContent}", e.MessageContent);
         var haAvailable = string.Equals(e.MessageContent, OnlineAvailability, StringComparison.OrdinalIgnoreCase);
-        if (IsHomeAssistantAvailable == haAvailable)
+        var haUnavailable = string.Equals(e.MessageContent, HaAvailability.IsUnavailable, StringComparison.OrdinalIgnoreCase);
+        if (!haAvailable && !haUnavailable)
+        {
+            Log.Warning("MQTT: Invalid Home Assistant availability received: {MessageContent}", e.MessageContent);
+            return Task.CompletedTask;
+        }
+
+        if (!haAvailable && _homeAssistantAvailable == false)
             return Task.CompletedTask;
 
+        Log.Information("MQTT: Home Assistant availability changed to {MessageContent}", e.MessageContent);
         _homeAssistantAvailable = haAvailable;
         return OnHomeAssistantAvailabilityChangedAsync(this, haAvailable);
     }
