@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using MQTTnet.Internal;
+using Serilog;
 
 /// <summary>
 /// Home Assistant toggle switch entity
@@ -132,12 +133,28 @@ internal class HaSwitch : HaEntityBase
     /// <inheritdoc />
     protected override async Task OnCommandMessageReceivedAsync(MqttMessageEventArgs e)
     {
+        if (IsDisposed || string.IsNullOrWhiteSpace(e.MessageContent))
+            return;
+
+        if (e.Message.Retain)
+        {
+            Log.Warning("{HaSwitchName}: Retained command ignored on topic {CommandTopic}", nameof(HaSwitch), CommandTopic);
+            return;
+        }
+
+        var isChecked = string.Equals(e.MessageContent, PayloadOn, StringComparison.OrdinalIgnoreCase);
+        var isUnchecked = string.Equals(e.MessageContent, PayloadOff, StringComparison.OrdinalIgnoreCase);
+        if (!isChecked && !isUnchecked)
+        {
+            Log.Logger.Error("{HaSwitchName}: Invalid command received on topic {CommandTopic}: {MessageContent}", nameof(HaSwitch), CommandTopic, e.MessageContent);
+            return;
+        }
+
         try
         {
-            if (e.MessageContent == null) return;
             IsCommandProcessingActive = true;
             await base.OnCommandMessageReceivedAsync(e).ConfigureAwait(false);
-            var isChecked = string.Equals(e.MessageContent, PayloadOn, StringComparison.OrdinalIgnoreCase);
+
             _isChecked = isChecked;
             await SendStateAsync(true).ConfigureAwait(false);
             await OnSwitchCommandReceived(this, isChecked).ConfigureAwait(false);
