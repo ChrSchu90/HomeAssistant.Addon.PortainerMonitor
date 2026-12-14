@@ -137,6 +137,12 @@ public class AddonConfig : IMqttConfig
         if(!PortainerConfigs.Any() && !AgentConfigs.Any()) throw new ConfigException("`portainer_configs` and `agent_configs` is empty, at least `1` has to be defined");
         foreach (var config in PortainerConfigs) { config.Validate(); }
         foreach (var config in AgentConfigs) { config.Validate(); }
+
+        if (PortainerConfigs.GroupBy(c => c.Id, StringComparer.Ordinal).Any(g => g.Count() > 1))
+            throw new ConfigException("Duplicate Portainer `id` detected");
+
+        if (AgentConfigs.GroupBy(c => c.Id, StringComparer.Ordinal).Any(g => g.Count() > 1))
+            throw new ConfigException("Duplicate Agent `id` detected");
     }
 
     #endregion
