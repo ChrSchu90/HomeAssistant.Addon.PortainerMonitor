@@ -13,12 +13,18 @@
 - Buttons to `pause` or `restart` each container
 - Options to enable/disable container `commands (start, stop ...)`, `state monitoring` and `resource monitoring for CPU, RAM and network`
 - Entity availability per Portainer instance, Environment and Agent
+- Automatic entity availability handling on unexpected addon termination
 
 <img src="https://github.com/user-attachments/assets/d3dd4329-7d47-4f71-928f-3df5a78edd7c" width="750" />
 
 ## Installation 🛠️
 
 ### Prerequisites 📃
+
+> [!IMPORTANT]
+> Only one Portainer Monitor addon instance per MQTT broker is supported.
+> A single addon instance can monitor multiple Portainer instances, environments and Agents.
+
 - MQTT Boker [Mosquitto Broker Addon](https://github.com/home-assistant/addons/tree/master/mosquitto) (recommended and available inside store by default) or external MQTT broker. 
 - Broker must be connected to [Home Assistant MQTT Integration](https://www.home-assistant.io/integrations/mqtt/) (asks for installation automatically when `Mosquitto Broker Addon` has been discovered).
 - [Portainer Access Token](https://docs.portainer.io/api/access#creating-an-access-token) for each configured Portainer connection.
