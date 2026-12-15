@@ -12,6 +12,8 @@ using ConsoleAppFramework;
 using HomeAssistant.Addon.PortainerMonitor.AddonModels;
 using HomeAssistant.Addon.PortainerMonitor.Mqtt;
 using HomeAssistant.Addon.PortainerMonitor.Portainer;
+using MQTTnet;
+using MQTTnet.Protocol;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -43,17 +45,17 @@ public class Program
     private const string ConfigEnvVariable = "PORTAINER_MONITOR_CONFIG";
 
     /// <summary>
-    /// The MQTT client ID
+    /// Stable MQTT client ID so a restarted application replaces its previous connection.
     /// </summary>
-    private static readonly string MqttClientID = $"PortainerMonitor-{Guid.NewGuid().ToString("N")[..5]}";
-
+    private const string MqttClientID = "PortainerMonitor-ptmt";
+    
     /// <summary>
     /// Defines the entry point of the application.
     /// </summary>
     /// <param name="args">The arguments.</param>
     public static Task Main(string[] args)
     {
-        ConsoleApp.Timeout = TimeSpan.FromSeconds(10);
+        ConsoleApp.Timeout = TimeSpan.FromSeconds(15);
         return ConsoleApp.RunAsync(args, Run);
     }
 
@@ -117,7 +119,11 @@ public class Program
         addonCfg.Validate();
 
         // Init MQTT
-        var mqttClient = new MqttClient(addonCfg, MqttClientID, ct);
+        var birthMessage = new MqttApplicationMessageBuilder().WithTopic(ModelBase.ApplicationAvailabilityTopic).WithPayload(HaAvailability.IsAvailable)
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).WithRetainFlag().Build();
+        var lastWillMessage = new MqttApplicationMessageBuilder().WithTopic(ModelBase.ApplicationAvailabilityTopic).WithPayload(HaAvailability.IsUnavailable)
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).WithRetainFlag().Build();
+        var mqttClient = new MqttClient(addonCfg, MqttClientID, ct, birthMessage, lastWillMessage);
         await mqttClient.ConnectAsync(true).ConfigureAwait(false);
 
         // Init Portainer instances
@@ -191,14 +197,18 @@ public class Program
         }
 
         Log.Information("Shutting down...");
-        portainerModels.ForEach(m => m.Dispose());
-        agentModels.ForEach(m => m.Dispose());
-        portainerConnections.ForEach(c => c.Dispose());
-        agentConnections.ForEach(c => c.Dispose());
+        try
+        {
+            portainerModels.ForEach(m => m.Dispose());
+            agentModels.ForEach(m => m.Dispose());
+            portainerConnections.ForEach(c => c.Dispose());
+            agentConnections.ForEach(c => c.Dispose());
+        }
+        finally
+        {
+            await mqttClient.ShutdownAsync(TimeSpan.FromSeconds(10), lastWillMessage).ConfigureAwait(false);
+        }
 
-        // Wait for MQTT entity delete publishes send during disposal  
-        await Task.Delay(2000, CancellationToken.None).ConfigureAwait(false);
-        mqttClient.Dispose();
         Log.Information("Shutdown completed!");
     }
 }

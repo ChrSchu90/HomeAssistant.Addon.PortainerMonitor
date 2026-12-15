@@ -82,13 +82,13 @@ internal class HaButton : HaEntityBase
 
         if (e.Message.Retain)
         {
-            Log.Warning("{HaButtonName}: Retained command ignored on topic {CommandTopic}", nameof(HaButton), CommandTopic);
+            Log.Warning("HaButton: Retained command ignored on topic {CommandTopic}", CommandTopic);
             return;
         }
 
         if (!string.Equals(e.MessageContent, PayloadPress, StringComparison.OrdinalIgnoreCase))
         {
-            Log.Logger.Error("{HaButtonName}: Invalid command received on topic {CommandTopic}: {MessageContent}", nameof(HaButton), CommandTopic, e.MessageContent);
+            Log.Logger.Error("HaButton: Invalid command received on topic {CommandTopic}: {MessageContent}", CommandTopic, e.MessageContent);
             return;
         }
 

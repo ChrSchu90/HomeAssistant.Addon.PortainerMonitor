@@ -138,7 +138,7 @@ internal class HaSwitch : HaEntityBase
 
         if (e.Message.Retain)
         {
-            Log.Warning("{HaSwitchName}: Retained command ignored on topic {CommandTopic}", nameof(HaSwitch), CommandTopic);
+            Log.Warning("HaSwitch: Retained command ignored on topic {CommandTopic}", CommandTopic);
             return;
         }
 
@@ -146,7 +146,7 @@ internal class HaSwitch : HaEntityBase
         var isUnchecked = string.Equals(e.MessageContent, PayloadOff, StringComparison.OrdinalIgnoreCase);
         if (!isChecked && !isUnchecked)
         {
-            Log.Logger.Error("{HaSwitchName}: Invalid command received on topic {CommandTopic}: {MessageContent}", nameof(HaSwitch), CommandTopic, e.MessageContent);
+            Log.Logger.Error("HaSwitch: Invalid command received on topic {CommandTopic}: {MessageContent}", CommandTopic, e.MessageContent);
             return;
         }
 

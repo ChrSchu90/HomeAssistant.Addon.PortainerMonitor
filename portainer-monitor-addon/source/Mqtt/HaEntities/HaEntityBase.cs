@@ -6,13 +6,14 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using MQTTnet.Protocol;
 
 /// <summary>
 /// Home assistant MQTT Entity base
 /// </summary>
 internal abstract class HaEntityBase : IDisposable
 {
-    #region Private Static Fields
+    #region Static Fields
 
     /// <summary>
     /// Force publish amount of times after successful connect/re-connect
@@ -208,7 +209,7 @@ internal abstract class HaEntityBase : IDisposable
     /// <returns>The formatted ID</returns>
     internal static string BuildID(params string[] parts)
     {
-        return _allowedEntityIdRegex.Replace(string.Join("_", parts).Trim().ToLower(), "_");
+        return _allowedEntityIdRegex.Replace(string.Join("_", parts).Trim().ToLowerInvariant(), "_");
     }
 
     /// <summary>
@@ -235,19 +236,24 @@ internal abstract class HaEntityBase : IDisposable
     /// Revokes the entity to let Home Assistant know that the entity is not available anymore. <br/>
     /// It is usually called on <see cref="OnDispose"/> (automatically).
     /// </summary>
-    /// <remarks>This includes <see cref="ConfigTopic"/>, <see cref="StateTopic"/> and <see cref="CommandTopic"/></remarks>
+    /// <remarks>Deletes retained messages on <see cref="ConfigTopic"/>, <see cref="StateTopic"/> and <see cref="CommandTopic"/> using QoS 1.</remarks>
+    /// <returns>A task representing the asynchronous revocation.</returns>
     internal async Task RevokeAsync()
     {
         if (ConfigTopic != null)
-            await MqttClient.PublishAsync(ConfigTopic, null).ConfigureAwait(false);
+        {
+            await MqttClient.PublishAsync(ConfigTopic, null, MqttQualityOfServiceLevel.AtLeastOnce, retain: true).ConfigureAwait(false);
+        }
 
-        if (StateTopic != null) 
-            await MqttClient.PublishAsync(StateTopic, null).ConfigureAwait(false);
+        if (StateTopic != null)
+        {
+            await MqttClient.PublishAsync(StateTopic, null, MqttQualityOfServiceLevel.AtLeastOnce, retain: true).ConfigureAwait(false);
+        }
 
         if (CommandTopic != null)
         {
             await MqttClient.UnsubscribeAsync(CommandTopic, OnCommandMessageReceivedAsync).ConfigureAwait(false);
-            await MqttClient.PublishAsync(CommandTopic, null).ConfigureAwait(false);
+            await MqttClient.PublishAsync(CommandTopic, null, MqttQualityOfServiceLevel.AtLeastOnce, retain: true).ConfigureAwait(false);
         }
 
         Interlocked.Exchange(ref _updateCnt, 0);
@@ -346,7 +352,7 @@ internal abstract class HaEntityBase : IDisposable
     /// <param name="e">if set to <c>true</c> connected, otherwise <c>false</c>.</param>
     protected virtual Task OnMqttConnectionStateChangedAsync(ConnectionStateChangedEventArgs e)
     {
-        if (!IsDisposed && !e.IsConnected)
+        if (!IsDisposed)
         {
             Interlocked.Exchange(ref _updateCnt, 0);
             IsStateOutdated = true;

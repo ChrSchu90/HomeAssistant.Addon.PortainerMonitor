@@ -17,7 +17,7 @@ using Serilog;
 /// <seealso cref="ModelBase" />
 internal class PortainerHostModel : ModelBase
 {
-    #region Private Static Fields
+    #region Static Fields
 
     private static readonly TimeSpan UpdateCheckCycle = TimeSpan.FromMinutes(30);
 
@@ -55,36 +55,36 @@ internal class PortainerHostModel : ModelBase
         Availability = new() { Topic = string.Format(AvailabilityTopic, MqttIdPrefix) };
 
         _updateItem = CreateUpdateEntity("update", "Update");
-        _updateItem.Availabilities = [Availability];
+        _updateItem.Availabilities = CreateAvailabilities(Availability);
         _updateItem.AvailabilityMode = HaAvailability.ModeAll;
         _updateItem.PictureUrl = "https://portainer-io-assets.sfo2.cdn.digitaloceanspaces.com/logos/portainer.png";
 
         _sensorVersion = CreateSensorEntity<string>("version_sensor", "Version");
-        _sensorVersion.Availabilities = [Availability];
+        _sensorVersion.Availabilities = CreateAvailabilities(Availability);
         _sensorVersion.AvailabilityMode = HaAvailability.ModeAll;
         _sensorVersion.PictureUrl = "https://portainer-io-assets.sfo2.cdn.digitaloceanspaces.com/logos/portainer.png";
         _sensorVersion.StateClass = null;
 
         _sensorAmountContainers = CreateSensorEntity<int>("amntcontainers_sensor", "Containers");
-        _sensorAmountContainers.Availabilities = [Availability];
+        _sensorAmountContainers.Availabilities = CreateAvailabilities(Availability);
         _sensorAmountContainers.AvailabilityMode = HaAvailability.ModeAll;
         _sensorAmountContainers.Icon = "mdi:docker";
         _sensorAmountContainers.SuggestedDisplayPrecision = 0;
 
         _sensorRunningCnt = CreateSensorEntity<int>("runningcnt_sensor", "Running");
-        _sensorRunningCnt.Availabilities = [Availability];
+        _sensorRunningCnt.Availabilities = CreateAvailabilities(Availability);
         _sensorRunningCnt.AvailabilityMode = HaAvailability.ModeAll;
         _sensorRunningCnt.Icon = "mdi:play";
         _sensorRunningCnt.SuggestedDisplayPrecision = 0;
 
         _sensorPausedCnt = CreateSensorEntity<int>("pausedcnt_sensor", "Paused");
-        _sensorPausedCnt.Availabilities = [Availability];
+        _sensorPausedCnt.Availabilities = CreateAvailabilities(Availability);
         _sensorPausedCnt.AvailabilityMode = HaAvailability.ModeAll;
         _sensorPausedCnt.Icon = "mdi:pause";
         _sensorPausedCnt.SuggestedDisplayPrecision = 0;
 
         _sensorStoppedCnt = CreateSensorEntity<int>("stoppedcnt_sensor", "Stopped");
-        _sensorStoppedCnt.Availabilities = [Availability];
+        _sensorStoppedCnt.Availabilities = CreateAvailabilities(Availability);
         _sensorStoppedCnt.AvailabilityMode = HaAvailability.ModeAll;
         _sensorStoppedCnt.Icon = "mdi:stop";
         _sensorStoppedCnt.SuggestedDisplayPrecision = 0;

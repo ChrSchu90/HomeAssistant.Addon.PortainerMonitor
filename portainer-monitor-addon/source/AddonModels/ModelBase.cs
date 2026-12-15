@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using HomeAssistant.Addon.PortainerMonitor.Mqtt;
 using HomeAssistant.Addon.PortainerMonitor.Mqtt.HaEntities;
+using MQTTnet.Protocol;
 using Serilog;
 
 /// <summary>
@@ -15,6 +16,11 @@ using Serilog;
 internal abstract class ModelBase : IDisposable
 {
     #region Static Fields
+
+    /// <summary>
+    /// Shared availability topic for the running application.
+    /// </summary>
+    internal const string ApplicationAvailabilityTopic = "portainermonitor/status";
 
     /// <summary>
     /// Availability topic as string format to inject the topic name
@@ -153,13 +159,13 @@ internal abstract class ModelBase : IDisposable
     }
 
     /// <summary>
-    /// Creates the availability from multiple availabilities and filters <c>null</c> inputs.
+    /// Creates the availability list including application availability and filters <c>null</c> inputs.
     /// </summary>
-    /// <param name="availabilities">The availabilities.</param>
-    /// <returns>Returns valid availabilities or <c>null</c> if no valid availability was given</returns>
-    protected static Availability[]? CreateAvailabilities(params Availability?[] availabilities)
+    /// <param name="availabilities">The model-specific availabilities.</param>
+    /// <returns>The application availability and all valid model availabilities.</returns>
+    protected static Availability[] CreateAvailabilities(params Availability?[] availabilities)
     {
-        return availabilities.Any(a => a != null) ? availabilities.Where(a => a != null).Select(a => a!).ToArray() : null;
+        return [new Availability { Topic = ApplicationAvailabilityTopic }, .. availabilities.OfType<Availability>()];
     }
 
     /// <summary>
@@ -246,9 +252,15 @@ internal abstract class ModelBase : IDisposable
     /// <param name="e">if set to <c>true</c> connected, otherwise <c>false</c>.</param>
     protected virtual Task OnMqttConnectionStateChangeAsync(ConnectionStateChangedEventArgs e)
     {
-        return !IsDisposed && !e.IsConnected ? 
-                   SendAvailabilityUpdateAsync(false) : 
-                   Task.CompletedTask;
+        if (IsDisposed) return Task.CompletedTask;
+
+        if (e.IsConnected)
+        {
+            _isAvailable = null;
+            return Task.CompletedTask;
+        }
+
+        return SendAvailabilityUpdateAsync(false);
     }
 
     /// <summary>
@@ -293,7 +305,7 @@ internal abstract class ModelBase : IDisposable
 
         if (Availability != null)
         {
-            MqttClient.PublishAsync(Availability.Topic, null, retain: true).Wait();
+            MqttClient.PublishAsync(Availability.Topic, null, MqttQualityOfServiceLevel.AtLeastOnce, retain: true).Wait();
         }
 
         foreach (var entity in _haEntities.Values) { entity.Dispose(); }

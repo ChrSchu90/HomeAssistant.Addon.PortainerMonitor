@@ -2,6 +2,8 @@ FROM ghcr.io/home-assistant/base:3.24@sha256:5021aac8a4b7f2a1397e23a9749dfe9f736
 
 ARG BUILD_ARCH=amd64
 
+ENV S6_SERVICES_GRACETIME=20000
+
 RUN apk add --no-cache icu-libs icu-data-full && \
     rm -rf /tmp/* /var/tmp/* /var/cache/distfiles/* && \
     mkdir -p /etc/services.d/portainer-monitor

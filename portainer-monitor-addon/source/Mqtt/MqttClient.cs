@@ -15,7 +15,7 @@ using Serilog;
 /// <inheritdoc cref="IMqttClient" />
 internal class MqttClient : IMqttClient, IDisposable
 {
-    #region Private Static Fields
+    #region Static Fields
 
     /// <summary>
     /// The online status of the <see cref="HomeAssistantAvailabilityTopic"/>
@@ -40,6 +40,8 @@ internal class MqttClient : IMqttClient, IDisposable
     private readonly IManagedMqttClient _mqttClient;
     private readonly IMqttConfig _config;
     private readonly CancellationToken _ct;
+    private readonly MqttApplicationMessage? _birthMessage;
+    private volatile bool _isShuttingDown;
     private TaskCompletionSource? _connectCompletionSrc;
     private bool? _homeAssistantAvailable; // Status is not retained and unknown after connect
 
@@ -53,10 +55,13 @@ internal class MqttClient : IMqttClient, IDisposable
     /// <param name="config">The configuration.</param>
     /// <param name="clientId">The MQTT client ID.</param>
     /// <param name="ct">The shutdown cancellation token.</param>
-    internal MqttClient(IMqttConfig config, string clientId, CancellationToken ct = default)
+    /// <param name="birthMessage">An optional message published after each successful connection.</param>
+    /// <param name="lastWillMessage">An optional message published by the broker on an unexpected disconnect.</param>
+    internal MqttClient(IMqttConfig config, string clientId, CancellationToken ct = default, MqttApplicationMessage? birthMessage = null, MqttApplicationMessage? lastWillMessage = null)
     {
         _config = config;
         _ct = ct;
+        _birthMessage = birthMessage;
         _mqttClient = new MqttFactory().CreateManagedMqttClient();
         _mqttClient.ConnectedAsync += MqttClient_ConnectedAsync;
         _mqttClient.DisconnectedAsync += MqttClient_DisconnectedAsync;
@@ -71,6 +76,14 @@ internal class MqttClient : IMqttClient, IDisposable
             .WithTcpServer(_config.MqttHost, _config.MqttPort)
             .WithCredentials(_config.MqttUser, _config.MqttPassword)
             .WithTlsOptions(builder => { builder.UseTls(_config.MqttTlsEnabled); builder.WithCertificateValidationHandler(CertificateValidationHandler); });
+
+        if (lastWillMessage != null)
+        {
+            mqttClientOptions.WithWillTopic(lastWillMessage.Topic)
+                .WithWillPayload(lastWillMessage.PayloadSegment)
+                .WithWillQualityOfServiceLevel(lastWillMessage.QualityOfServiceLevel)
+                .WithWillRetain(lastWillMessage.Retain);
+        }
 
         _mqttOptions = new ManagedMqttClientOptionsBuilder()
             .WithAutoReconnectDelay(TimeSpan.FromSeconds(10))
@@ -151,6 +164,84 @@ internal class MqttClient : IMqttClient, IDisposable
     {
         await UnsubscribeAsync(HomeAssistantAvailabilityTopic, HomeAssistantAvailability_Changed).ConfigureAwait(false);
         await _mqttClient.StopAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Publishes a message directly instead of adding it to the managed client queue.
+    /// </summary>
+    /// <param name="message">The MQTT message, including its payload and delivery options.</param>
+    /// <param name="ct">The cancellation token for this publication, independent of application shutdown.</param>
+    /// <returns><c>true</c> if the underlying MQTT client reports a successful publication.</returns>
+    internal async Task<bool> PublishImmediatelyAsync(MqttApplicationMessage message, CancellationToken ct = default)
+    {
+        if (!_mqttClient.IsConnected)
+            return false;
+
+        try
+        {
+            var result = await _mqttClient.InternalClient.PublishAsync(message, ct).ConfigureAwait(false);
+            if (!result.IsSuccess)
+            {
+                Log.Warning("MQTT: Direct publish of {Topic} failed: {ReasonCode}", message.Topic, result.ReasonCode);
+            }
+
+            return result.IsSuccess;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception err)
+        {
+            Log.Error(err, "MQTT: Error on direct publish of {Topic}", message.Topic);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Waits for queued messages, optionally publishes a final message, then stops and disposes the client.
+    /// </summary>
+    /// <param name="timeout">The maximum time to wait for queued messages and the final publication.</param>
+    /// <param name="finalMessage">An optional message to publish before a clean disconnect. If it cannot be sent, the connection is closed without a clean disconnect to allow the broker to publish the configured Last Will.</param>
+    /// <returns>A task representing the asynchronous shutdown.</returns>
+    internal async Task ShutdownAsync(TimeSpan timeout, MqttApplicationMessage? finalMessage = null)
+    {
+        _isShuttingDown = true;
+        using var cts = new CancellationTokenSource(timeout);
+        var cleanDisconnect = finalMessage == null;
+        try
+        {
+            // StopAsync clears the managed queue, so wait before stopping the client.
+            while (_mqttClient.PendingApplicationMessagesCount > 0)
+            {
+                await Task.Delay(50, cts.Token).ConfigureAwait(false);
+            }
+
+            if (finalMessage != null)
+            {
+                cleanDisconnect = await PublishImmediatelyAsync(finalMessage, cts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            Log.Warning("MQTT: Shutdown publication timeout; {PendingMessages} messages still queued", _mqttClient.PendingApplicationMessagesCount);
+        }
+        finally
+        {
+            if (!cleanDisconnect)
+            {
+                Log.Warning("MQTT: Closing without a clean disconnect because the final message was not confirmed");
+            }
+
+            try
+            {
+                await _mqttClient.StopAsync(cleanDisconnect).ConfigureAwait(false);
+            }
+            finally
+            {
+                Dispose();
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -256,10 +347,25 @@ internal class MqttClient : IMqttClient, IDisposable
         return Task.CompletedTask;
     }
 
-    private Task MqttClient_ConnectedAsync(MqttClientConnectedEventArgs e)
+    private async Task MqttClient_ConnectedAsync(MqttClientConnectedEventArgs e)
     {
+        if (_birthMessage != null && !_ct.IsCancellationRequested && !_isShuttingDown)
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                // Publish directly so a queued birth message cannot outlive its connection.
+                if (!await PublishImmediatelyAsync(_birthMessage, cts.Token).ConfigureAwait(false) && !_ct.IsCancellationRequested && !_isShuttingDown)
+                    throw new InvalidOperationException("MQTT birth message could not be published");
+            }
+            catch (OperationCanceledException) when (_ct.IsCancellationRequested || _isShuttingDown)
+            {
+                // Keep the connection available for graceful shutdown.
+            }
+        }
+
         _connectCompletionSrc?.TrySetResult();
-        return Task.CompletedTask;
     }
 
     private Task MqttClient_DisconnectedAsync(MqttClientDisconnectedEventArgs arg)
