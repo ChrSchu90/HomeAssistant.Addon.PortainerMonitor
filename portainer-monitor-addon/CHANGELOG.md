@@ -1,4 +1,14 @@
 ﻿## Changelog 🚀
+### 1.3.4
+ - Update base image
+ - Update `Serilog.Sinks.Console` to v6.1.2
+ - Update `YamlDotNet` to v18.1.1
+ - Improved MQTT communication and reconnect handling
+ - Improved addon shutdown handling
+ - Improved container command handling
+ - Minor fixes and stability improvements
+ - Mark entities as unavailable on unexpected addon termination
+
 ### 1.3.3
  - Update base image
  - Update `RestSharp` to v114.1.0
