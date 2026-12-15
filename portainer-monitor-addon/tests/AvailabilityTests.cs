@@ -120,9 +120,84 @@ public sealed class AvailabilityTests
         Assert.DoesNotContain(p => p.Topic == ModelBase.ApplicationAvailabilityTopic, mqtt.Publications);
     }
 
+    /// <summary>
+    /// Verifies that model availability is republished after reconnect even when no preceding disconnect notification was received.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestMethod]
+    public async Task AvailabilityRepublishedAfterReconnect()
+    {
+        var mqtt = new RecordingMqttClient();
+        var config = new PortainerConfig { Id = "portainer", Token = "test" };
+        using var api = new PortainerApi(config);
+        using var host = new PortainerHostModel(config, api, mqtt, "ptmt", "Test");
+        var topic = host.Availability!.Topic;
+
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        AssertAvailabilityPublication(mqtt, topic, HaAvailability.IsAvailable);
+
+        mqtt.Publications.Clear();
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        Assert.DoesNotContain(p => p.Topic == topic, mqtt.Publications);
+
+        // A fast reconnect can be reported without a preceding disconnect notification.
+        mqtt.Publications.Clear();
+        await mqtt.SetConnectionStateAsync(true);
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        AssertAvailabilityPublication(mqtt, topic, HaAvailability.IsAvailable);
+
+        mqtt.Publications.Clear();
+        await mqtt.SetConnectionStateAsync(false);
+        AssertAvailabilityPublication(mqtt, topic, HaAvailability.IsUnavailable);
+
+        mqtt.Publications.Clear();
+        await mqtt.SetConnectionStateAsync(true);
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        AssertAvailabilityPublication(mqtt, topic, HaAvailability.IsAvailable);
+
+        mqtt.Publications.Clear();
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        Assert.DoesNotContain(p => p.Topic == topic, mqtt.Publications);
+    }
+
+    /// <summary>
+    /// Verifies that a failed availability publication is retried and that unchanged availability is not republished after a successful retry.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestMethod]
+    public async Task AvailabilityPublishRetriedAfterFailure()
+    {
+        var mqtt = new RecordingMqttClient();
+        var config = new PortainerConfig { Id = "portainer", Token = "test" };
+        using var api = new PortainerApi(config);
+        using var host = new PortainerHostModel(config, api, mqtt, "ptmt", "Test");
+        var topic = host.Availability!.Topic;
+        mqtt.FailNextPublicationOnTopic = topic;
+
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        AssertAvailabilityPublication(mqtt, topic, HaAvailability.IsAvailable);
+        Assert.IsNull(mqtt.FailNextPublicationOnTopic, "The simulated failure was not consumed.");
+
+        mqtt.Publications.Clear();
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        AssertAvailabilityPublication(mqtt, topic, HaAvailability.IsAvailable);
+
+        mqtt.Publications.Clear();
+        await host.OnUpdateStatesCompletedAsync(false, true);
+        Assert.DoesNotContain(p => p.Topic == topic, mqtt.Publications);
+    }
+
     #endregion
 
     #region Private Methods
+
+    private static void AssertAvailabilityPublication(RecordingMqttClient mqtt, string topic, string expectedPayload)
+    {
+        var publications = mqtt.Publications.Where(p => p.Topic == topic).ToArray();
+        Assert.HasCount(1, publications);
+        Assert.AreEqual(expectedPayload, publications[0].Payload);
+        Assert.IsTrue(publications[0].Retain);
+    }
 
     private static async Task AssertDiscoveryAvailabilityAsync(ModelBase model, RecordingMqttClient mqtt, int expectedCount, params string[] expectedTopics)
     {
@@ -150,84 +225,6 @@ public sealed class AvailabilityTests
     #endregion
 
     #region Test Classes
-
-    private sealed class RecordingMqttClient : IMqttClient
-    {
-        #region Static Fields
-
-        #endregion
-
-        #region Private Fields
-
-        #endregion
-
-        #region Constructors
-
-        #endregion
-
-        #region Events
-
-        /// <inheritdoc />
-        public event Func<ConnectionStateChangedEventArgs, Task> ConnectionStateChangedAsync
-        {
-            add { }
-            remove { }
-        }
-
-        /// <inheritdoc />
-        public event Func<AvailabilityChangedEventArgs, Task> HomeAssistantAvailabilityChangedAsync
-        {
-            add { }
-            remove { }
-        }
-
-        #endregion
-
-        #region Properties
-
-        /// <inheritdoc />
-        public bool IsConnected => true;
-
-        /// <inheritdoc />
-        public bool IsHomeAssistantAvailable => true;
-
-        /// <summary>
-        /// Gets the recorded MQTT publications.
-        /// </summary>
-        internal List<(string Topic, string? Payload, MqttQualityOfServiceLevel Level, bool Retain)> Publications { get; } = [];
-
-        /// <summary>
-        /// Gets the unsubscribed topics.
-        /// </summary>
-        internal List<string> Unsubscriptions { get; } = [];
-
-        #endregion
-
-        #region Public Methods
-
-        /// <inheritdoc />
-        public Task SubscribeAsync(string topic, Func<MqttMessageEventArgs, Task> callback) => Task.CompletedTask;
-
-        /// <inheritdoc />
-        public Task UnsubscribeAsync(string topic, Func<MqttMessageEventArgs, Task> callback)
-        {
-            Unsubscriptions.Add(topic);
-            return Task.CompletedTask;
-        }
-
-        /// <inheritdoc />
-        public Task<bool> PublishAsync(string topic, string? payload, MqttQualityOfServiceLevel level = MqttQualityOfServiceLevel.AtMostOnce, bool retain = false)
-        {
-            Publications.Add((topic, payload, level, retain));
-            return Task.FromResult(true);
-        }
-
-        #endregion
-
-        #region Private Methods
-
-        #endregion
-    }
 
     private sealed class StubAgentApi : IAgentApi
     {

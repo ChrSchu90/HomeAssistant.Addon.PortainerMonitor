@@ -9,6 +9,24 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 [TestClass]
 public sealed class HaEntityBaseTests
 {
+    #region Static Fields
+
+    #endregion
+
+    #region Private Fields
+
+    #endregion
+
+    #region Test Constructors
+
+    #endregion
+
+    #region Test Preparation
+
+    #endregion
+
+    #region Tests
+
     [TestMethod]
     public void BuildID()
     {
@@ -24,4 +42,14 @@ public sealed class HaEntityBaseTests
             Assert.AreEqual(check.expected, received, "ID does contains invalid chars");
         }
     }
+
+    #endregion
+
+    #region Private Methods
+
+    #endregion
+
+    #region Test Classes
+
+    #endregion
 }

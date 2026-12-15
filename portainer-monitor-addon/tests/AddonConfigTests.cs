@@ -10,6 +10,24 @@ using Serilog.Events;
 [TestClass]
 public sealed class AddonConfigTests
 {
+    #region Static Fields
+
+    #endregion
+
+    #region Private Fields
+
+    #endregion
+
+    #region Test Constructors
+
+    #endregion
+
+    #region Test Preparation
+
+    #endregion
+
+    #region Tests
+
     [TestMethod]
     public void Deserialization()
     {
@@ -249,4 +267,14 @@ public sealed class AddonConfigTests
                }
                """;
     }
+
+    #endregion
+
+    #region Private Methods
+
+    #endregion
+
+    #region Test Classes
+
+    #endregion
 }
